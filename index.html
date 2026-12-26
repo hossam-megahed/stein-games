@@ -438,6 +438,25 @@ body.lang-en .chess-side { margin-left: 0; margin-right: 6px; }
 @keyframes chessIn { from { opacity: 0; } to { opacity: 1; } }
 @media (min-width: 400px) { .chess-wrap { max-width: 372px; } .chess-piece span { font-size: 29px; } }
 
+/* ---------- shared animation layer (fx.js) ---------- */
+.fx-canvas { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 900; }
+.fx-pop { animation: fxPop .34s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes fxPop { 0% { transform: scale(.72); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.fx-shake { animation: fxShake .32s ease-in-out both; }
+@keyframes fxShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+.fx-screen-in { animation: fxScreenIn .26s ease-out both; }
+@keyframes fxScreenIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
+.fx-mark-in { animation: fxMarkIn .26s cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes fxMarkIn { 0% { transform: scale(.2) rotate(-18deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+.fx-card-flip { animation: fxCardFlip .34s ease-out both; }
+@keyframes fxCardFlip { 0% { transform: rotateY(90deg) scale(.9); } 100% { transform: rotateY(0) scale(1); } }
+.fx-disc-drop { animation: fxDiscDrop .34s cubic-bezier(.3,1.3,.5,1) both; }
+@keyframes fxDiscDrop { 0% { transform: translateY(-320px); } 70% { transform: translateY(4px); } 100% { transform: translateY(0); } }
+.fx-tile-in { animation: fxTileIn .18s ease-out both; }
+@keyframes fxTileIn { 0% { transform: scale(.55); opacity: .4; } 100% { transform: scale(1); opacity: 1; } }
+.fx-win-cell { animation: fxWinCell .8s ease-in-out infinite alternate; }
+@keyframes fxWinCell { 0% { box-shadow: inset 0 0 0 2px rgba(78,208,124,.45); } 100% { box-shadow: inset 0 0 0 3px rgba(78,208,124,.95); } }
+
 </style>
 </head>
 <body class="theme-dark lang-ar">
@@ -3092,10 +3111,12 @@ var UI = (function () {
     if (current) { navStack.push(current); }
     Screens.render(name, params || {});
     window.scrollTo(0, 0);
+    if (window.FX) { FX.clear(); FX.screenIn($('app')); }
   }
   function replace(name, params) {
     Screens.render(name, params || {});
     window.scrollTo(0, 0);
+    if (window.FX) { FX.clear(); FX.screenIn($('app')); }
   }
   function back() {
     if (navStack.length > 0) {
@@ -3158,6 +3179,194 @@ var UI = (function () {
     resetStack: resetStack, depth: depth, nativeBack: nativeBack, exitApp: exitApp,
     modal: modal, overlays: OverlayStack,
     current: function () { return current; }
+  };
+})();
+
+</script>
+<script>
+/* js/fx.js */
+/* Stein Games - shared animation layer: tweens, particles, pop/shake, screen transitions.
+   ES5 only, no dependencies. Canvas particles are skipped in battery saver mode. */
+var FX = (function () {
+  var canvas = null, ctx = null, parts = [], raf = null, dpr = 1, running = false;
+
+  function battery() {
+    try { return !!(window.Store && Store.get().battery); } catch (e) { return false; }
+  }
+
+  function ensure() {
+    if (canvas && canvas.parentNode) { return true; }
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas = document.createElement('canvas');
+    canvas.className = 'fx-canvas';
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    document.body.appendChild(canvas);
+    ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    return true;
+  }
+
+  function resize() {
+    if (!canvas || !canvas.parentNode) { return; }
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+  }
+
+  function spawn(p) {
+    parts.push(p);
+    if (!running) { running = true; tick(); }
+  }
+
+  function tick() {
+    if (!parts.length) {
+      running = false;
+      raf = null;
+      if (canvas && canvas.parentNode) { canvas.parentNode.removeChild(canvas); }
+      canvas = null; ctx = null;
+      return;
+    }
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    var i, p, alive = [];
+    for (i = 0; i < parts.length; i++) {
+      p = parts[i];
+      p.vy += p.g;
+      p.vx *= 0.995;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.vr;
+      p.life -= 1;
+      if (p.life > 0 && p.y < window.innerHeight + 40) {
+        alive.push(p);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.fade));
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        if (p.round) {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.size, -p.size * 0.6, p.size * 2, p.size * 1.2);
+        }
+        ctx.restore();
+      }
+    }
+    parts = alive;
+    raf = window.requestAnimationFrame ? window.requestAnimationFrame(tick) : window.setTimeout(tick, 16);
+  }
+
+  var COLORS = ['#E8B84B', '#4ED07C', '#4A90E2', '#F07B7B', '#B07BE8', '#F2C94C'];
+
+  /* confetti rain from the top of the screen - used on a win */
+  function confetti(n) {
+    if (battery()) { return; }
+    ensure();
+    var count = n || 70, i, w = window.innerWidth;
+    for (i = 0; i < count; i++) {
+      spawn({
+        x: w * (0.12 + Math.random() * 0.76),
+        y: -20 - Math.random() * 120,
+        vx: (Math.random() - 0.5) * 1.6,
+        vy: 1.6 + Math.random() * 2.4,
+        g: 0.045,
+        size: 3 + Math.random() * 4,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        rot: Math.random() * Math.PI,
+        vr: (Math.random() - 0.5) * 0.25,
+        life: 150 + Math.random() * 90,
+        fade: 90,
+        round: Math.random() > 0.6
+      });
+    }
+  }
+
+  /* short burst around a point (a capture, a merge, a potted ball) */
+  function burst(x, y, color, n) {
+    if (battery()) { return; }
+    ensure();
+    var count = n || 12, i, col = color || '#E8B84B';
+    for (i = 0; i < count; i++) {
+      var a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      var sp = 1.4 + Math.random() * 2.6;
+      spawn({
+        x: x, y: y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        g: 0.06,
+        size: 2 + Math.random() * 2.5,
+        color: col,
+        rot: 0, vr: 0,
+        life: 34 + Math.random() * 16,
+        fade: 30,
+        round: true
+      });
+    }
+  }
+
+  /* css-driven pop / shake on any element */
+  function pop(el, cls) {
+    if (!el) { return; }
+    var c = cls || 'fx-pop';
+    el.className = el.className.replace(' ' + c, '');
+    /* force a reflow so the animation can replay */
+    var _ = el.offsetWidth;
+    el.className += ' ' + c;
+  }
+
+  function shake(el) {
+    if (!el) { return; }
+    el.className = el.className.replace(' fx-shake', '');
+    var _ = el.offsetWidth;
+    el.className += ' fx-shake';
+  }
+
+  /* slide/fade a freshly rendered screen in */
+  function screenIn(el) {
+    if (!el || battery()) { return; }
+    el.className = el.className.replace(' fx-screen-in', '');
+    var _ = el.offsetWidth;
+    el.className += ' fx-screen-in';
+  }
+
+  /* generic tween: FX.tween(ms, function(k){...}, onDone) with k from 0..1 eased */
+  function tween(ms, onStep, onDone) {
+    var start = Date.now();
+    function frame() {
+      var t = (Date.now() - start) / ms;
+      if (t > 1) { t = 1; }
+      var k = 1 - Math.pow(1 - t, 3);
+      try { onStep(k, t); } catch (e) { /* ignore */ }
+      if (t < 1) {
+        if (window.requestAnimationFrame) { window.requestAnimationFrame(frame); }
+        else { window.setTimeout(frame, 16); }
+      } else if (onDone) { onDone(); }
+    }
+    frame();
+  }
+
+  /* stop and remove the particle canvas (leaving a game must not keep confetti raining) */
+  function clear() {
+    parts = [];
+    running = false;
+    if (raf && window.cancelAnimationFrame) { window.cancelAnimationFrame(raf); }
+    raf = null;
+    if (canvas && canvas.parentNode) { canvas.parentNode.removeChild(canvas); }
+    canvas = null; ctx = null;
+  }
+
+  window.addEventListener('resize', resize, false);
+
+  return {
+    confetti: confetti, burst: burst, pop: pop, shake: shake,
+    screenIn: screenIn, tween: tween, resize: resize, clear: clear
   };
 })();
 
@@ -3291,6 +3500,7 @@ Games.impl.xo = {
       return true;
     }
 
+    var prevB = [];
     function draw() {
       var i, html = '';
       for (i = 0; i < 9; i++) {
@@ -3298,10 +3508,12 @@ Games.impl.xo = {
         var txt = '';
         if (b[i] === 1) { cls += ' xo-x'; txt = 'X'; }
         if (b[i] === 2) { cls += ' xo-o'; txt = 'O'; }
+        if (b[i] && prevB[i] !== b[i]) { cls += ' fx-mark-in'; }
         if (winLine && (winLine[0] === i || winLine[1] === i || winLine[2] === i)) { cls += ' xo-win'; }
         html += '<button type="button" class="' + cls + '" data-i="' + i + '">' + txt + '</button>';
       }
       gridEl.innerHTML = html;
+      prevB = b.slice();
     }
 
     function endGame(w) {
@@ -3528,12 +3740,14 @@ Games.impl.connect4 = {
       return true;
     }
 
+    var prevB = [];
     function draw() {
       var html = '', r, c;
       for (r = 0; r < ROWS; r++) {
         for (c = 0; c < COLS; c++) {
           var v = b[idx(r, c)];
           var discCls = 'c4-disc';
+          if (v && prevB[idx(r, c)] !== v) { discCls += ' fx-disc-drop'; }
           if (v === 1) { discCls += ' c4-p1'; }
           if (v === 2) { discCls += ' c4-p2'; }
           if (winCells && winCells.indexOf(idx(r, c)) >= 0) { discCls += ' c4-win'; }
@@ -3542,6 +3756,7 @@ Games.impl.connect4 = {
         }
       }
       gridEl.innerHTML = html;
+      prevB = b.slice();
       var ch = '', k;
       for (k = 0; k < COLS; k++) { ch += '<button type="button" class="c4-colbtn" data-col="' + k + '">&#9660;</button>'; }
       colsEl.innerHTML = ch;
@@ -3768,16 +3983,19 @@ Games.impl.g2048 = {
       return 't' + v;
     }
 
+    var prevG = [];
     function render() {
       var html = '', r, c;
       for (r = 0; r < N; r++) {
         for (c = 0; c < N; c++) {
           var v = g[r * N + c];
-          html += '<div class="g2-cell"><div class="g2-tile ' + tileClass(v) + '">' +
+          var extra = (v && prevG[r * N + c] !== v) ? ' fx-tile-in' : '';
+          html += '<div class="g2-cell"><div class="g2-tile ' + tileClass(v) + extra + '">' +
             (v ? '<div class="g2-val">' + v + '</div>' : '') + '</div></div>';
         }
       }
       gridEl.innerHTML = html;
+      prevG = g.slice();
       api.status(UI.t('score') + ': ' + score + '  ·  ' + UI.t('best') + ': ' + (score > best ? score : best));
     }
 
@@ -4181,6 +4399,7 @@ Games.impl.memory = {
         matched + '/' + PAIRS);
     }
 
+    var prevOpen = [];
     function render() {
       var html = '', k;
       for (k = 0; k < cards.length; k++) {
@@ -4188,10 +4407,13 @@ Games.impl.memory = {
         var cls = 'mem-card';
         if (c.done) { cls += ' mem-done'; }
         else if (c.open) { cls += ' mem-open'; }
+        if (c.open && !prevOpen[k]) { cls += ' fx-card-flip'; }
         html += '<div class="mem-cell" style="width:' + (100 / COLS) + '%"><button type="button" class="' + cls +
           '" data-k="' + k + '"><span class="mem-face">' + c.sym + '</span></button></div>';
       }
       gridEl.innerHTML = html;
+      prevOpen = [];
+      for (k = 0; k < cards.length; k++) { prevOpen[k] = cards[k].open; }
       status();
     }
 
@@ -6308,7 +6530,15 @@ var GamesShell = (function () {
     var again = document.getElementById('rAgain'), all = document.getElementById('rAll');
     if (again) { again.onclick = function () { remount(); }; }
     if (all) { all.onclick = function () { UI.back(); }; }
-    if (result.outcome === 'win') { UI.beep('win'); } else if (result.outcome === 'lose') { UI.beep('lose'); }
+    if (result.outcome === 'win') { UI.beep('win'); }
+    else if (result.outcome === 'lose') { UI.beep('lose'); }
+    if (window.FX) {
+      FX.screenIn(box);
+      var card = box.querySelector('.card');
+      if (card) { FX.pop(card); }
+      if (result.outcome === 'win') { FX.confetti(70); }
+      else if (result.outcome === 'lose') { FX.shake(card); }
+    }
     window.scrollTo(0, 0);
   }
 
@@ -6323,6 +6553,7 @@ var GamesShell = (function () {
   }
 
   function unmount() {
+    if (window.FX) { FX.clear(); }
     if (inst && inst.destroy) {
       try { inst.destroy(); } catch (e) { /* ignore */ }
     }
@@ -6948,7 +7179,7 @@ var Screens = (function () {
 <script>
 /* js/main.js */
 /* Stein Games - boot, global error bar, native back bridge. ES5 only. */
-window.APP_VERSION = '0.4.0';
+window.APP_VERSION = '0.5.0';
 
 (function () {
   function errText(msg, src, line) {
