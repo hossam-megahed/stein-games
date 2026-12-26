@@ -247,8 +247,8 @@ body.lang-en .avatar { margin-left: 0; margin-right: 10px; }
 .t1024 { background: #F7DC8A; color: #20160A; }
 .t2048 { background: #FFF0B8; color: #20160A; }
 .tbig { background: #FFFFFF; color: #20160A; }
-.dpad { display: flex; flex-direction: column; align-items: center; margin-top: 12px; }
-.dpad-row { display: flex; flex-direction: row; }
+.dpad { display: flex; flex-direction: column; align-items: center; margin-top: 12px; direction: ltr; }
+.dpad-row { display: flex; flex-direction: row; direction: ltr; }
 .dpad-btn {
   width: 56px; height: 48px; border-radius: 12px; margin: 3px; font-size: 20px; font-weight: 800;
   background: rgba(78,155,245,.16); color: #7FB6FF;
@@ -440,7 +440,7 @@ body.lang-en .chess-side { margin-left: 0; margin-right: 6px; }
 @media (min-width: 400px) { .chess-wrap { max-width: 372px; } .chess-piece span { font-size: 29px; } }
 
 /* ---------- shared animation layer (fx.js) ---------- */
-.fx-canvas { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 900; }
+.fx-canvas { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 4; }
 .fx-pop { animation: fxPop .34s cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes fxPop { 0% { transform: scale(.72); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 .fx-shake { animation: fxShake .32s ease-in-out both; }
@@ -3220,6 +3220,25 @@ var FX = (function () {
     try { return !!(window.Store && Store.get().battery); } catch (e) { return false; }
   }
 
+
+  /* The particle layer never covers the header or the bottom nav: clip it to the content band. */
+  function clipBand() {
+    if (!canvas) { return; }
+    var top = 0, bot = 0, r, i;
+    var tb = document.querySelector('.topbar');
+    if (tb) { r = tb.getBoundingClientRect(); if (r.height > 0 && r.top < 40) { top = Math.max(0, r.bottom); } }
+    var chips = document.querySelectorAll('.chiprow');
+    for (i = 0; i < chips.length; i++) {
+      r = chips[i].getBoundingClientRect();
+      if (r.height > 0 && r.top < 260) { top = Math.max(top, r.bottom); }
+    }
+    var bn = document.querySelector('.bottomnav');
+    if (bn) { r = bn.getBoundingClientRect(); if (r.height > 0) { bot = Math.max(0, window.innerHeight - r.top); } }
+    var clip = 'inset(' + Math.round(top) + 'px 0px ' + Math.round(bot) + 'px 0px)';
+    canvas.style.clipPath = clip;
+    canvas.style.webkitClipPath = clip;
+  }
+
   function ensure() {
     if (canvas && canvas.parentNode) { return true; }
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -3230,6 +3249,7 @@ var FX = (function () {
     canvas.style.width = window.innerWidth + 'px';
     canvas.style.height = window.innerHeight + 'px';
     document.body.appendChild(canvas);
+    clipBand();
     ctx = canvas.getContext('2d');
     ctx.scale(dpr, dpr);
     return true;
@@ -3241,6 +3261,7 @@ var FX = (function () {
     canvas.height = Math.round(window.innerHeight * dpr);
     canvas.style.width = window.innerWidth + 'px';
     canvas.style.height = window.innerHeight + 'px';
+    clipBand();
     ctx = canvas.getContext('2d');
     ctx.scale(dpr, dpr);
   }
@@ -7417,7 +7438,7 @@ var Screens = (function () {
 <script>
 /* js/main.js */
 /* Stein Games - boot, global error bar, native back bridge. ES5 only. */
-window.APP_VERSION = '0.5.0';
+window.APP_VERSION = '0.5.1';
 
 (function () {
   function errText(msg, src, line) {
