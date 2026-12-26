@@ -283,12 +283,29 @@ body.lang-en .avatar { margin-left: 0; margin-right: 10px; }
 
 /* Dominoes */
 .dom-wrap { max-width: 360px; margin: 0 auto; }
-.dom-chain { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; min-height: 64px; background: rgba(255,255,255,.04); border-radius: 12px; padding: 8px; margin-bottom: 10px; }
-.theme-light .dom-chain { background: #E7EDF7; }
+.dom-chain {
+  display: flex; flex-direction: row; flex-wrap: wrap; align-content: center; justify-content: center;
+  min-height: 96px; background: rgba(78,155,245,.10); border: 1px solid rgba(120,140,170,.45);
+  border-radius: 14px; padding: 10px 8px; margin-bottom: 10px; position: relative;
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,.03);
+}
+.theme-light .dom-chain { background: #E9F0FA; border-color: #B9C8DE; box-shadow: inset 0 0 0 3px rgba(255,255,255,.6); }
+.dom-chain .dom-tile { background: #FBF5E7; opacity: 1; border: 1px solid #9A8E72; box-shadow: 0 2px 6px rgba(0,0,0,.28); }
+.dom-endl, .dom-endr { box-shadow: 0 0 0 2px #E8B84B, 0 2px 6px rgba(0,0,0,.28) !important; }
+.dom-ends-pill {
+  display: inline-flex; flex-direction: row; align-items: center; gap: 6px;
+  background: rgba(232,184,75,.18); color: #E8B84B; border: 1px solid rgba(232,184,75,.55);
+  border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800;
+}
+.theme-light .dom-ends-pill { background: rgba(232,184,75,.22); color: #8A6A12; border-color: rgba(138,106,18,.4); }
+.dom-ends-lbl { font-weight: 700; opacity: .85; }
 .dom-tile { display: flex; flex-direction: row; border-radius: 6px; padding: 4px; margin: 3px; border: 1px solid #B9AE93; }
 .dom-half { width: 22px; height: 34px; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; }
 .dom-pip { width: 7px; height: 7px; border-radius: 50%; background: #101B2D; margin: 1.5px; }
 .dom-hand { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; padding: 4px; }
+.dom-chain { min-height: 120px; }
+.dom-hand .dom-tile { background: #FBF5E7; }
+.theme-light .dom-dim { opacity: .8; filter: grayscale(.55); background: #E6E2D6; border-color: #B3AC98; }
 .dom-hand .dom-tile { margin: 4px; border: 2px solid transparent; }
 .dom-hand .dom-playable { border-color: #4ED07C; }
 .dom-hand .dom-tile:active { opacity: .7; }
@@ -494,10 +511,14 @@ body.lang-en .chess-side { margin-left: 0; margin-right: 6px; }
 .ld-cell { position: relative; border-radius: 2px; }
 .ld-ring { background: #F7F9FC; }
 .theme-light .ld-ring { background: #FFFFFF; box-shadow: inset 0 0 0 1px #D9E3F0; }
-.ld-yard-red { background: rgba(232,93,93,.20); }
-.ld-yard-green { background: rgba(63,169,106,.20); }
-.ld-yard-yellow { background: rgba(242,201,76,.13); }
-.ld-yard-blue { background: rgba(78,155,245,.13); }
+.ld-yard-red { background: rgba(232,93,93,.22); }
+.ld-yard-green { background: rgba(63,169,106,.22); }
+.ld-yard-yellow { background: rgba(242,201,76,.28); }
+.ld-yard-blue { background: rgba(78,155,245,.28); }
+.theme-light .ld-yard-red { background: #F9D9D9; }
+.theme-light .ld-yard-green { background: #D6EEDF; }
+.theme-light .ld-yard-yellow { background: #FBEFC6; }
+.theme-light .ld-yard-blue { background: #D7E6FA; }
 .ld-h-red { background: rgba(232,93,93,.55); }
 .ld-h-green { background: rgba(63,169,106,.55); }
 .ld-s-red { background: #E85D5D; }
@@ -2466,6 +2487,7 @@ var I18N = {
     correct: 'صح',
     your_hand: 'إيدك',
     boneyard: 'السحب',
+    open_ends: 'الأطراف المفتوحة',
     pass: 'تمرير',
     draw_tile: 'اسحب',
     roll_dice: 'ارمي الزار',
@@ -2663,6 +2685,7 @@ var I18N = {
     correct: 'Correct',
     your_hand: 'Your hand',
     boneyard: 'Boneyard',
+    open_ends: 'Open ends',
     pass: 'Pass',
     draw_tile: 'Draw',
     roll_dice: 'Roll the die',
@@ -4871,7 +4894,12 @@ Games.impl.dominoes = {
 
     function render() {
       var html = '', k;
-      for (k = 0; k < chain.length; k++) { html += tileHtml(chain[k], (k === newTileAt ? ' fx-tile-drop' : ''), ''); }
+      for (k = 0; k < chain.length; k++) {
+        var cls = ' dom-on-table' + (k === newTileAt ? ' fx-tile-drop' : '');
+        if (k === 0) { cls += ' dom-endl'; }
+        if (k === chain.length - 1) { cls += ' dom-endr'; }
+        html += tileHtml(chain[k], cls, '');
+      }
       newTileAt = -1;
       if (!chain.length) { html = '<div class="muted">' + UI.esc(UI.t('pick_cell')) + '</div>'; }
       chainEl.innerHTML = html;
@@ -4891,7 +4919,10 @@ Games.impl.dominoes = {
       yardEl.innerHTML = UI.esc(UI.t('boneyard')) + ': ' + boneyard.length +
         '  \u00b7  ' + UI.esc(UI.t('score_label')) + ' <span dir="ltr"><b>' + MATCH.p1 + '</b> - <b>' + MATCH.p2 + '</b></span>';
       youEl.innerHTML = UI.esc(twoP ? (turn === 1 ? UI.t('p1_turn') : UI.t('p2_turn')) : UI.t('your_turn')) + ': ' + hand.length;
-      endsEl.innerHTML = chain.length ? ('<span dir="ltr"><b>' + leftEnd() + '</b> | <b>' + rightEnd() + '</b></span>') : '';
+      endsEl.innerHTML = chain.length
+        ? ('<span class="dom-ends-pill"><span class="dom-ends-lbl">' + UI.esc(UI.t('open_ends')) +
+           '</span> <span dir="ltr"><b>' + leftEnd() + '</b> | <b>' + rightEnd() + '</b></span></span>')
+        : '';
 
       if (over) {
         drawBtn.style.display = 'none';
@@ -7946,7 +7977,7 @@ var Screens = (function () {
 </script>
 <script>
 /* Stein Games - boot, global error bar, native back bridge. ES5 only. */
-window.APP_VERSION = '0.6.0';
+window.APP_VERSION = '0.6.1';
 
 (function () {
   function errText(msg, src, line) {
